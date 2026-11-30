@@ -111,7 +111,7 @@ final class SocialDownloader {
                 job.progress = 0;
 
                 YoutubeDL.getInstance().execute(req, null, (progress, etaInSeconds, line) -> {
-                    if (progress >= 0) job.progress = Math.min(100, (int) progress);
+                    if (progress >= 0) job.progress = Math.min(100, progress.intValue());
                     return kotlin.Unit.INSTANCE;
                 });
 
