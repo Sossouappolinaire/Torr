@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cream">#FFFBEF</color>
+    <color name="white">#FFFFFF</color>
+    <color name="yellow">#FBE3A0</color>
+    <color name="yellow_strong">#F5B82E</color>
+    <color name="olive">#A9B24E</color>
+    <color name="green">#2F6B4A</color>
+    <color name="orange">#E8742A</color>
+    <color name="ink">#26231C</color>
+    <color name="ink_soft">#7A7466</color>
+    <color name="stroke">#EFE4C2</color>
+</resources>

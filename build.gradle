@@ -1,4 +1,89 @@
-// Top-level build file
 plugins {
-    id 'com.android.application' version '8.5.2' apply false
+    id 'com.android.application' version '8.5.2'
+}
+
+// Tous les fichiers du projet sont a la racine (seul .github est un dossier).
+// Ce bloc les range dans build/flat/ avec l'arborescence exigee par Android :
+//   Xxx.java      -> src/main/java/com/example/videograbber/
+//   XxxTest.java  -> src/test/java/com/example/videograbber/
+//   layout_xxx.xml, drawable_xxx.xml, menu_xxx.xml, values_xxx.xml, xml_xxx.xml
+//                 -> res/layout/xxx.xml, res/drawable/xxx.xml, etc.
+def flat = layout.buildDirectory.dir('flat').get().asFile
+sync {
+    into flat
+    from(projectDir) {
+        include '*.java'
+        exclude '*Test.java'
+        into 'src/main/java/com/example/videograbber'
+    }
+    from(projectDir) {
+        include '*Test.java'
+        into 'src/test/java/com/example/videograbber'
+    }
+    ['layout', 'drawable', 'menu', 'values', 'xml'].each { p ->
+        from(projectDir) {
+            include((p + '_*.xml').toString())
+            into "res/${p}".toString()
+            rename { String n -> n.substring(p.length() + 1) }
+        }
+    }
+}
+
+android {
+    namespace 'com.example.videograbber'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.example.videograbber"
+        minSdk 24
+        targetSdk 34
+        versionCode 2
+        versionName "2.0"
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDir new File(flat, 'src/main/java')
+            res.srcDir new File(flat, 'res')
+        }
+        test {
+            java.srcDir new File(flat, 'src/test/java')
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+
+    // Moteur torrent (libtorrent4j) + bibliotheques natives par architecture
+    implementation 'org.libtorrent4j:libtorrent4j:2.1.0-35'
+    implementation 'org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-35'
+    implementation 'org.libtorrent4j:libtorrent4j-android-arm:2.1.0-35'
+    implementation 'org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-35'
+
+    // Telechargement YouTube, Facebook, TikTok (yt-dlp + ffmpeg embarques)
+    implementation 'io.github.junkfood02.youtubedl-android:library:0.17.2'
+    implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.17.2'
 }

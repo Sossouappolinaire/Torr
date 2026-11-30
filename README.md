@@ -2,11 +2,15 @@
 
 Projet Android natif, et non export de la version web. Les moteurs BitTorrent et HLS du projet fourni sont conservés.
 
+## Organisation des fichiers
+
+Tout est à la racine : fichiers Java (`MainActivity.java`, `TorrentManager.java`…), tests (`*Test.java`), manifeste, Gradle et ressources. Les ressources portent le type en préfixe : `layout_…xml`, `drawable_…xml`, `menu_…xml`, `values_…xml`, `xml_…xml`. Au moment de la compilation, `build.gradle` les range automatiquement dans `build/flat/` avec l'arborescence qu'Android exige. Pour ajouter un écran : créez `layout_mon_ecran.xml` (il devient `R.layout.mon_ecran`) ; pour une nouvelle classe Java : ajoutez simplement `MaClasse.java`.
+
 ## Compiler sur GitHub
 
 1. Décompressez le ZIP.
-2. Créez un dépôt GitHub et placez **le contenu** du dossier `kouamdv-android` à la racine du dépôt : `app/`, `.github/`, `build.gradle`, `settings.gradle` et `gradle.properties`. N'omettez pas le dossier caché `.github`.
-3. Ouvrez **Actions → Compiler APK Android → Run workflow** (ou faites un envoi de fichiers : la compilation démarre automatiquement).
+2. Créez un dépôt GitHub et placez **tous les fichiers** à la racine du dépôt. Il n'y a aucun dossier, sauf le dossier caché `.github` (qui contient le workflow) : n'oubliez pas de l'envoyer.
+3. Ouvrez **Actions → Compiler APK Android → Run workflow** (ou envoyez les fichiers : la compilation démarre automatiquement).
 4. À la fin d'une exécution réussie, téléchargez **Artifacts → kouamdv-apk-debug**, puis décompressez-le pour obtenir `app-debug.apk`.
 
 Le workflow installe Java 17, Gradle 8.7 et Android SDK 34, exécute les tests puis compile un APK de test signé automatiquement. Aucune clé secrète n'est nécessaire. Pour une publication en boutique, une signature de production est nécessaire ; elle n'est pas incluse.

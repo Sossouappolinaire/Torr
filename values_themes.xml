@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.VideoGrabber" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/yellow_strong</item>
+        <item name="colorOnPrimary">@color/ink</item>
+        <item name="colorSecondaryContainer">@color/yellow</item>
+        <item name="colorOnSecondaryContainer">@color/ink</item>
+        <item name="colorSurface">@color/white</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="android:colorBackground">@color/cream</item>
+        <item name="android:statusBarColor">@color/cream</item>
+        <item name="android:navigationBarColor">@color/white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+    </style>
+</resources>

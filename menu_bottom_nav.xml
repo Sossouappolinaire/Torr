@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/nav_home" android:icon="@drawable/ic_home" android:title="Accueil" />
+    <item android:id="@+id/nav_movies_series" android:icon="@drawable/ic_movie" android:title="Films &amp; Séries" />
+    <item android:id="@+id/nav_browser" android:icon="@drawable/ic_globe" android:title="Navigateur" />
+    <item android:id="@+id/nav_downloads" android:icon="@drawable/ic_download" android:title="Téléchargements" />
+</menu>
