@@ -44,6 +44,7 @@ jobs:
           find "$P" -type f | sort
       - name: Tester et compiler
         working-directory: _proj
+        shell: bash
         run: gradle testDebugUnitTest assembleDebug --no-daemon --console=plain --max-workers=2 2>&1 | tee ../build.log
       - name: Resume de l'erreur
         if: failure()
