@@ -4,7 +4,7 @@ Projet Android natif, et non export de la version web. Les moteurs BitTorrent et
 
 ## Organisation des fichiers
 
-Tout est à la racine : fichiers Java (`MainActivity.java`, `TorrentManager.java`…), tests (`*Test.java`), manifeste, Gradle et ressources. Les ressources portent le type en préfixe : `layout_…xml`, `drawable_…xml`, `menu_…xml`, `values_…xml`, `xml_…xml`. Au moment de la compilation, `build.gradle` les range automatiquement dans `build/flat/` avec l'arborescence qu'Android exige. Pour ajouter un écran : créez `layout_mon_ecran.xml` (il devient `R.layout.mon_ecran`) ; pour une nouvelle classe Java : ajoutez simplement `MaClasse.java`.
+Tout est à la racine : fichiers Java (`MainActivity.java`, `TorrentManager.java`…), tests (`*Test.java`), manifeste, Gradle et ressources. Les ressources portent le type en préfixe : `layout_…xml`, `drawable_…xml`, `menu_…xml`, `values_…xml`, `xml_…xml`. Pendant la compilation sur GitHub, l'étape « Preparer la structure Android » du workflow les range automatiquement dans un dossier temporaire `_proj/` avec l'arborescence qu'Android exige (`app/src/main/java/...`, `app/src/main/res/layout/...`). Ce dossier n'est jamais à envoyer sur GitHub. Pour ajouter un écran : créez `layout_mon_ecran.xml` (il devient `R.layout.mon_ecran`) ; pour une nouvelle classe Java : ajoutez simplement `MaClasse.java`. En cas d'échec, le résumé de l'erreur s'affiche sur la page de l'exécution.
 
 ## Compiler sur GitHub
 

@@ -6,3 +6,4 @@
 *.jks
 *.keystore
 .env*
+/_proj/

@@ -1,32 +1,5 @@
 plugins {
-    id 'com.android.application' version '8.5.2'
-}
-
-// Tous les fichiers du projet sont a la racine (seul .github est un dossier).
-// Ce bloc les range dans build/flat/ avec l'arborescence exigee par Android :
-//   Xxx.java      -> src/main/java/com/example/videograbber/
-//   XxxTest.java  -> src/test/java/com/example/videograbber/
-//   layout_xxx.xml, drawable_xxx.xml, menu_xxx.xml, values_xxx.xml, xml_xxx.xml
-//                 -> res/layout/xxx.xml, res/drawable/xxx.xml, etc.
-def flat = layout.buildDirectory.dir('flat').get().asFile
-sync {
-    into flat
-    from(projectDir) {
-        include '*.java'
-        exclude '*Test.java'
-        into 'src/main/java/com/example/videograbber'
-    }
-    from(projectDir) {
-        include '*Test.java'
-        into 'src/test/java/com/example/videograbber'
-    }
-    ['layout', 'drawable', 'menu', 'values', 'xml'].each { p ->
-        from(projectDir) {
-            include((p + '_*.xml').toString())
-            into "res/${p}".toString()
-            rename { String n -> n.substring(p.length() + 1) }
-        }
-    }
+    id 'com.android.application'
 }
 
 android {
@@ -39,17 +12,6 @@ android {
         targetSdk 34
         versionCode 2
         versionName "2.0"
-    }
-
-    sourceSets {
-        main {
-            manifest.srcFile 'AndroidManifest.xml'
-            java.srcDir new File(flat, 'src/main/java')
-            res.srcDir new File(flat, 'res')
-        }
-        test {
-            java.srcDir new File(flat, 'src/test/java')
-        }
     }
 
     buildTypes {
