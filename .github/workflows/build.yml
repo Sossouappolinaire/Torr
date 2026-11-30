@@ -25,10 +25,37 @@ jobs:
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "platforms;android-34" "build-tools;34.0.0"
+      - name: Preparer la structure Android
+        run: |
+          P=_proj
+          rm -rf "$P"
+          J=com/example/videograbber
+          mkdir -p "$P/app/src/main/java/$J" "$P/app/src/test/java/$J"
+          cp settings.gradle gradle.properties "$P/"
+          printf "plugins {\n    id 'com.android.application' version '8.5.2' apply false\n}\n" > "$P/build.gradle"
+          cp build.gradle proguard-rules.pro "$P/app/"
+          cp AndroidManifest.xml "$P/app/src/main/"
+          for f in *Test.java; do cp "$f" "$P/app/src/test/java/$J/"; done
+          for f in *.java; do case "$f" in *Test.java) ;; *) cp "$f" "$P/app/src/main/java/$J/" ;; esac; done
+          for t in layout drawable menu values xml; do
+            mkdir -p "$P/app/src/main/res/$t"
+            for f in "${t}"_*.xml; do cp "$f" "$P/app/src/main/res/$t/${f#${t}_}"; done
+          done
+          find "$P" -type f | sort
       - name: Tester et compiler
-        run: gradle testDebugUnitTest assembleDebug --no-daemon --stacktrace --max-workers=2
+        working-directory: _proj
+        run: gradle testDebugUnitTest assembleDebug --no-daemon --console=plain --max-workers=2 2>&1 | tee ../build.log
+      - name: Resume de l'erreur
+        if: failure()
+        run: |
+          {
+            echo '### Erreur de compilation'
+            echo '```'
+            if grep -q 'What went wrong' build.log; then grep -m1 -A 25 'What went wrong' build.log; else tail -n 40 build.log; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: kouamdv-apk-debug
-          path: build/outputs/apk/debug/*.apk
+          path: _proj/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
