@@ -351,7 +351,7 @@ final class TorrentManager {
                         if (j == null) return;
                         try {
                             if (t.error().isError()) {
-                                j.error = t.error().message();
+                                j.error = t.message();
                                 j.status = DownloadManager.STATUS_FAILED;
                                 return;
                             }
