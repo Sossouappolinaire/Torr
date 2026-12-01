@@ -27,4 +27,9 @@ public class SocialDownloaderTest {
                 SocialDownloader.extractUrl("Regarde cette vidéo https://youtu.be/dQw4w9WgXcQ")
         );
     }
+
+    @Test public void shortErrorKeepsLastErrorLine() {
+        String log = "WARNING: [youtube] HTTP Error 429\nWARNING: retry\nERROR: [youtube] abc: Please sign in";
+        assertEquals("ERROR: [youtube] abc: Please sign in", SocialDownloader.shortError(log));
+    }
 }

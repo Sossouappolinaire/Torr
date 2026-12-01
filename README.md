@@ -24,3 +24,9 @@ Importez ensuite un fichier `.torrent` depuis l'accueil. Utilisez uniquement des
 ## Vérifications et limites
 
 La structure Android, les fichiers XML et les dépendances de compilation ont été contrôlés lors de la préparation. Les tests Java de recherche sont inclus. La compilation Android complète et les téléchargements natifs doivent être vérifiés par l'exécution GitHub Actions et sur un téléphone Android ; aucun APK précompilé n'est livré dans ce ZIP.
+
+## Taille de l'APK et téléchargements YouTube/Facebook
+
+- Le build produit désormais **un APK par architecture** (`app-arm64-v8a-debug.apk` pour la plupart des téléphones, `app-armeabi-v7a-debug.apk` pour les 32 bits). Installez un seul des deux.
+- yt-dlp est mis à jour (version nightly) avant chaque téléchargement ; il faut une connexion internet.
+- Pour les vidéos Facebook / YouTube qui exigent une connexion (« Please sign in », « No video formats found »), connectez-vous d'abord dans l'onglet **Navigateur** : ses cookies sont transmis à yt-dlp.

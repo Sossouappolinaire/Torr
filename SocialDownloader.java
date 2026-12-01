@@ -81,6 +81,48 @@ final class SocialDownloader {
         initialized = true;
     }
 
+    private static volatile boolean updated;
+
+    /** Met yt-dlp a jour (version nightly) : indispensable, YouTube/Facebook changent sans arret. */
+    private static synchronized void updateYtDlp(Context app) {
+        if (updated) return;
+        try {
+            Class<?> ch = Class.forName("com.yausername.youtubedl_android.YoutubeDL$UpdateChannel");
+            Object nightly = null;
+            for (String n : new String[]{"_NIGHTLY", "NIGHTLY"}) {
+                try {
+                    nightly = ch.getField(n).get(null);
+                    if (nightly != null) break;
+                } catch (Throwable ignored) { }
+            }
+            if (nightly == null) {
+                Class<?> o = Class.forName("com.yausername.youtubedl_android.YoutubeDL$UpdateChannel$NIGHTLY");
+                nightly = o.getField("INSTANCE").get(null);
+            }
+            YoutubeDL.class.getMethod("updateYoutubeDL", Context.class, ch)
+                    .invoke(YoutubeDL.getInstance(), app, nightly);
+            updated = true;
+        } catch (Throwable ignored) {
+            // pas de reseau / deja a jour : on tente quand meme le telechargement
+        }
+    }
+
+    /** Garde seulement les lignes ERROR utiles (pas tout le journal de yt-dlp). */
+    static String shortError(String msg) {
+        if (msg == null) return "Erreur inconnue";
+        String last = null;
+        for (String line : msg.split("\n")) {
+            String t = line.trim();
+            if (t.startsWith("ERROR:")) last = t;
+        }
+        if (last == null) {
+            String[] lines = msg.trim().split("\n");
+            last = lines[lines.length - 1].trim();
+        }
+        if (last.length() > 220) last = last.substring(0, 220) + "...";
+        return last;
+    }
+
     static void start(final Context ctx, final String rawUrl) {
         final Context app = ctx.getApplicationContext();
         final String url = rawUrl.trim();
@@ -98,12 +140,21 @@ final class SocialDownloader {
                 if (!dir.exists()) throw new Exception("Dossier " + Storage.FOLDER + "/Videos impossible à créer");
 
                 ensureInit(app);
+                job.title = platformLabel(url) + " · mise à jour du moteur...";
+                updateYtDlp(app);
 
                 String prefix = "vid_" + System.currentTimeMillis();
                 YoutubeDLRequest req = new YoutubeDLRequest(url);
                 req.addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best");
                 req.addOption("--merge-output-format", "mp4");
                 req.addOption("--no-playlist");
+                req.addOption("--retries", "3");
+                req.addOption("--socket-timeout", "30");
+                req.addOption("--user-agent",
+                        "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) "
+                                + "Chrome/124.0.0.0 Mobile Safari/537.36");
+                File cookies = Cookies.export(app.getFilesDir());
+                if (cookies != null) req.addOption("--cookies", cookies.getAbsolutePath());
                 req.addOption("-o", dir.getAbsolutePath() + "/" + prefix + "_%(title).60s.%(ext)s");
 
                 job.title = platformLabel(url);
@@ -123,7 +174,7 @@ final class SocialDownloader {
                 job.progress = 100;
                 job.status = DownloadManager.STATUS_SUCCESSFUL;
             } catch (Throwable e) {
-                job.error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                job.error = e.getMessage() == null ? e.getClass().getSimpleName() : shortError(e.getMessage());
                 job.status = DownloadManager.STATUS_FAILED;
             }
         }).start();
