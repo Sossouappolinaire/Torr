@@ -30,3 +30,18 @@ La structure Android, les fichiers XML et les dépendances de compilation ont é
 - Le build produit désormais **un APK par architecture** (`app-arm64-v8a-debug.apk` pour la plupart des téléphones, `app-armeabi-v7a-debug.apk` pour les 32 bits). Installez un seul des deux.
 - yt-dlp est mis à jour (version nightly) avant chaque téléchargement ; il faut une connexion internet.
 - Pour les vidéos Facebook / YouTube qui exigent une connexion (« Please sign in », « No video formats found »), connectez-vous d'abord dans l'onglet **Navigateur** : ses cookies sont transmis à yt-dlp.
+
+## YouTube et Facebook (version actuelle)
+
+- **YouTube** : yt-dlp ne passe plus. Quand on colle un lien YouTube (accueil, partage, ou bouton télécharger du navigateur), l'application applique l'astuce « ss » : `youtube.com` devient `ssyoutube.com`, ce qui ouvre savefrom.net dans l'onglet Navigateur avec le lien déjà rempli. Choisissez **360p** sur la page puis appuyez sur Télécharger : le fichier va dans `uptelech`.
+- **Facebook** : yt-dlp avec le format 360p en priorité (repli sur la plus petite qualité disponible).
+
+## N'importe quelle vidéo, torrents, magnet
+
+- Collez dans l'accueil (ou partagez vers l'appli) **n'importe quel lien** : page de vidéo de n'importe quel site (yt-dlp, 360p), lien magnet, lien .torrent. YouTube passe par l'astuce « ss ».
+- Les liens `magnet:` cliqués dans l'onglet Films & Séries ou Navigateur sont pris en charge (récupération des pairs jusqu'à 90 s). L'appli sait aussi ouvrir les liens magnet depuis d'autres applis.
+- Des trackers publics sont ajoutés aux torrents, et l'onglet Téléchargements affiche le nombre de pairs et la vitesse (0 pair = torrent sans source pour l'instant).
+
+## Sites de torrents
+
+Torrent9 change d'adresse en permanence. Dans l'onglet Films & Séries, **appui long sur « Rechercher »** : choix entre OxTorrent, YTS, 1337x, EZTV, Torrent9 (.app) ou une adresse saisie à la main. Si le site ne répond pas, la liste s'ouvre toute seule. Le site choisi est mémorisé.

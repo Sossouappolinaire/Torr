@@ -14,10 +14,12 @@ import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.libtorrent4j.AlertListener;
+import org.libtorrent4j.AnnounceEntry;
 import org.libtorrent4j.FileStorage;
 import org.libtorrent4j.SessionManager;
 import org.libtorrent4j.TorrentHandle;
@@ -52,6 +54,7 @@ final class TorrentManager {
         String error;
         String kind;
         String file;
+        volatile String info;
         File saveDir;
         TorrentInfo ti;
         volatile TorrentHandle handle;
@@ -75,6 +78,32 @@ final class TorrentManager {
     private final ScheduledExecutorService ex = Executors.newSingleThreadScheduledExecutor();
     private SessionManager sm;
     private boolean polling;
+    private final AtomicInteger fetching = new AtomicInteger();
+
+    private static final String[] TRACKERS = {
+            "udp://tracker.opentrackr.org:1337/announce",
+            "udp://open.demonii.com:1337/announce",
+            "udp://tracker.openbittorrent.com:6969/announce",
+            "udp://open.stealth.si:80/announce",
+            "udp://exodus.desync.com:6969/announce",
+            "udp://tracker.torrent.eu.org:451/announce",
+            "udp://tracker.dler.org:6969/announce"
+    };
+
+    /** Ajoute des trackers publics : beaucoup de .torrent n'en ont plus aucun de vivant. */
+    private static void addTrackers(TorrentHandle h) {
+        try {
+            for (String u : TRACKERS) h.addTracker(new AnnounceEntry(u));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private Job firstWithoutHandle() {
+        synchronized (jobs) {
+            for (Job j : jobs) if (!j.done && j.handle == null && j.status != DownloadManager.STATUS_FAILED) return j;
+        }
+        return null;
+    }
     private long nextId = 1_000_000L;
 
     private TorrentManager(Context c) {
@@ -133,7 +162,99 @@ final class TorrentManager {
         return j;
     }
 
+    /** Telecharge un .torrent (ou resout un lien magnet) puis le demarre. Appeler hors du thread UI. */
+    Job importFromUrl(String url, String userAgent, String cookies) throws Exception {
+        if (url.toLowerCase(java.util.Locale.ROOT).startsWith("magnet:")) return importMagnet(url);
+        File dir = new File(app.getFilesDir(), "torrents");
+        dir.mkdirs();
+        File f = new File(dir, System.currentTimeMillis() + ".torrent");
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        try {
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            if (userAgent != null && !userAgent.isEmpty()) conn.setRequestProperty("User-Agent", userAgent);
+            if (cookies != null && !cookies.isEmpty()) conn.setRequestProperty("Cookie", cookies);
+            conn.setRequestProperty("Referer", new java.net.URL(url).getProtocol() + "://" + new java.net.URL(url).getHost() + "/");
+            try (InputStream is = conn.getInputStream(); OutputStream os = new FileOutputStream(f)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
+            }
+        } catch (Exception e) {
+            f.delete();
+            throw e;
+        } finally {
+            conn.disconnect();
+        }
+        return importTorrentFile(f);
+    }
+
+    /** Lien magnet : recupere les metadonnees via DHT (jusqu'a 90 s) puis telecharge comme un .torrent. */
+    Job importMagnet(String magnet) throws Exception {
+        byte[] data;
+        fetching.incrementAndGet();
+        try {
+            ensureSession();
+            data = fetchMagnet(magnet);
+        } finally {
+            fetching.decrementAndGet();
+        }
+        if (data == null || data.length == 0) {
+            throw new Exception("Aucun pair trouve pour ce magnet, reessayez plus tard");
+        }
+        String head = new String(data, 0, Math.min(data.length, 16), "ISO-8859-1");
+        if (!head.contains("4:info")) { // seulement le dictionnaire info : on l'enveloppe
+            byte[] w = new byte[data.length + 8];
+            System.arraycopy("d4:info".getBytes("ISO-8859-1"), 0, w, 0, 7);
+            System.arraycopy(data, 0, w, 7, data.length);
+            w[w.length - 1] = 'e';
+            data = w;
+        }
+        File dir = new File(app.getFilesDir(), "torrents");
+        dir.mkdirs();
+        File f = new File(dir, System.currentTimeMillis() + ".torrent");
+        try (OutputStream os = new FileOutputStream(f)) {
+            os.write(data);
+        }
+        return importTorrentFile(f);
+    }
+
+    private byte[] fetchMagnet(String magnet) throws Exception {
+        File tmp = new File(app.getCacheDir(), "magnet");
+        tmp.mkdirs();
+        SessionManager s = sm;
+        try {
+            try {
+                return (byte[]) SessionManager.class.getMethod("fetchMagnet", String.class, int.class, File.class)
+                        .invoke(s, magnet, 90, tmp);
+            } catch (NoSuchMethodException e1) {
+                try {
+                    return (byte[]) SessionManager.class.getMethod("fetchMagnet", String.class, int.class, boolean.class)
+                            .invoke(s, magnet, 90, false);
+                } catch (NoSuchMethodException e2) {
+                    return (byte[]) SessionManager.class.getMethod("fetchMagnet", String.class, int.class)
+                            .invoke(s, magnet, 90);
+                }
+            }
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            Throwable c = e.getCause() != null ? e.getCause() : e;
+            throw new Exception(String.valueOf(c.getMessage()));
+        }
+    }
+
     private Job create(File f) throws Exception {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+            byte[] head = new byte[64];
+            int n = in.read(head);
+            int i = 0;
+            while (i < n && (head[i] == ' ' || head[i] == '\n' || head[i] == '\r' || head[i] == '\t')) i++;
+            if (n <= 0) throw new Exception("Fichier torrent vide : le site n'a rien renvoyé");
+            if (head[i] == '<') {
+                throw new Exception("Le site a renvoyé une page web au lieu du fichier .torrent. "
+                        + "Ouvrez la fiche du film et appuyez sur son bouton Télécharger le torrent.");
+            }
+        }
         TorrentInfo ti;
         try {
             ti = new TorrentInfo(f);
@@ -226,7 +347,18 @@ final class TorrentManager {
                     if (a instanceof AddTorrentAlert) {
                         AddTorrentAlert t = (AddTorrentAlert) a;
                         Job j = byName(t.torrentName());
-                        if (j != null) j.handle = t.handle();
+                        if (j == null) j = firstWithoutHandle();
+                        if (j == null) return;
+                        try {
+                            if (t.error().isError()) {
+                                j.error = t.error().message();
+                                j.status = DownloadManager.STATUS_FAILED;
+                                return;
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                        j.handle = t.handle();
+                        addTrackers(t.handle());
                     }
                 }
             });
@@ -247,6 +379,7 @@ final class TorrentManager {
 
     private synchronized void startJob(Job j) {
         try {
+            j.info = "Connexion aux pairs...";
             ensureSession();
             sm.download(j.ti, j.saveDir);
         } catch (Throwable e) {
@@ -266,6 +399,7 @@ final class TorrentManager {
                 TorrentStatus st = h.status();
                 TorrentStatus.State s = st.state();
                 j.progress = (int) (st.progress() * 100);
+                j.info = st.numPeers() + " pair(s) · " + (st.downloadRate() / 1024) + " Ko/s";
                 if (s == TorrentStatus.State.FINISHED || s == TorrentStatus.State.SEEDING) {
                     finish(j, h);
                     active--;
@@ -275,7 +409,7 @@ final class TorrentManager {
                 }
             }
             synchronized (this) {
-                if (active == 0 && sm != null) {
+                if (active == 0 && sm != null && fetching.get() == 0) {
                     sm.stop();
                     sm = null;
                     TorrentService.stop(app);

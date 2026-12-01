@@ -136,6 +136,7 @@ public class DownloadsFragment extends Fragment {
             it.status = j.status;
             it.progress = j.progress;
             it.error = j.error;
+            it.info = j.info;
             it.done = j.done;
             it.eps = j.episodes;
             it.kind = TorrentManager.KIND_SERIE.equals(j.kind) ? 2 : 1;

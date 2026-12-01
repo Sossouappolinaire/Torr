@@ -36,10 +36,62 @@ final class SocialDownloader {
 
     private SocialDownloader() {}
 
+    private static final Pattern YT_ID = Pattern.compile("(?:[?&]v=|youtu\\.be/|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})");
+
+    /** Lien YouTube (et pas deja une page ssyoutube / savefrom). */
+    static boolean isYoutube(String url) {
+        if (url == null) return false;
+        String l = url.trim().toLowerCase(Locale.ROOT);
+        if (l.contains("ssyoutube.") || l.contains("savefrom.net")) return false;
+        return l.contains("youtube.com/") || l.contains("youtu.be/");
+    }
+
+    /**
+     * Astuce « ss » : youtube.com devient ssyoutube.com, qui redirige vers savefrom.net
+     * avec le lien YouTube deja rempli. On garde seulement l'identifiant de la video.
+     */
+    static String toSavefromUrl(String url) {
+        if (url == null) return null;
+        Matcher m = YT_ID.matcher(url.trim());
+        if (m.find()) return "https://www.ssyoutube.com/watch?v=" + m.group(1);
+        return url.trim().replaceFirst("(?i)youtube\\.com", "ssyoutube.com");
+    }
+
+    /** Qualite par defaut : 360p (fichier unique video+audio). `<=?` garde aussi les liens sans hauteur connue. */
+    static final String FORMAT_360 = "best[height<=?360][ext=mp4]/best[height<=?360]/worst[ext=mp4]/worst";
+
+    static boolean isMagnet(String s) {
+        return s != null && s.trim().toLowerCase(Locale.ROOT).startsWith("magnet:");
+    }
+
+    /** Lien direct vers un fichier .torrent. */
+    static boolean isTorrentFileUrl(String url) {
+        if (url == null) return false;
+        String l = url.trim().toLowerCase(Locale.ROOT);
+        int q = l.indexOf('?');
+        String path = q >= 0 ? l.substring(0, q) : l;
+        return path.endsWith(".torrent") || l.contains("/get_torrent/");
+    }
+
+    /** Premier lien utilisable dans un texte : magnet, .torrent ou n'importe quelle page / video http(s). */
+    static String extractAnyUrl(String text) {
+        if (text == null) return null;
+        String t = text.trim();
+        int mg = t.toLowerCase(Locale.ROOT).indexOf("magnet:?");
+        if (mg >= 0) {
+            int end = mg;
+            while (end < t.length() && !Character.isWhitespace(t.charAt(end))) end++;
+            return t.substring(mg, end);
+        }
+        Matcher m = URL_PATTERN.matcher(t);
+        return m.find() ? m.group(1) : null;
+    }
+
     static boolean isSupportedUrl(String url) {
         if (url == null) return false;
         String l = url.trim().toLowerCase(Locale.ROOT);
         if (!l.startsWith("http://") && !l.startsWith("https://")) return false;
+        if (l.contains("ssyoutube.") || l.contains("savefrom.net")) return false;
         return l.contains("youtube.com/") || l.contains("youtu.be/")
                 || l.contains("facebook.com/") || l.contains("fb.watch/") || l.contains("fb.com/")
                 || l.contains("tiktok.com/");
@@ -61,6 +113,11 @@ final class SocialDownloader {
         if (l.contains("youtube.com") || l.contains("youtu.be")) return "YouTube";
         if (l.contains("facebook.com") || l.contains("fb.watch") || l.contains("fb.com")) return "Facebook";
         if (l.contains("tiktok.com")) return "TikTok";
+        try {
+            String h = new java.net.URI(url.trim()).getHost();
+            if (h != null && !h.isEmpty()) return h.startsWith("www.") ? h.substring(4) : h;
+        } catch (Exception ignored) {
+        }
         return "Vidéo";
     }
 
@@ -110,6 +167,9 @@ final class SocialDownloader {
     /** Garde seulement les lignes ERROR utiles (pas tout le journal de yt-dlp). */
     static String shortError(String msg) {
         if (msg == null) return "Erreur inconnue";
+        if (msg.contains("Unsupported URL")) {
+            return "Page non reconnue : ouvrez-la dans l'onglet Navigateur, lancez la vidéo, puis appuyez sur Télécharger.";
+        }
         String last = null;
         for (String line : msg.split("\n")) {
             String t = line.trim();
@@ -145,7 +205,8 @@ final class SocialDownloader {
 
                 String prefix = "vid_" + System.currentTimeMillis();
                 YoutubeDLRequest req = new YoutubeDLRequest(url);
-                req.addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best");
+                // Toutes les videos : 360p en priorite (fichier unique video+audio, leger)
+                req.addOption("-f", FORMAT_360);
                 req.addOption("--merge-output-format", "mp4");
                 req.addOption("--no-playlist");
                 req.addOption("--retries", "3");

@@ -87,21 +87,41 @@ public class MainActivity extends AppCompatActivity {
     private void handleIntent(Intent i) {
         if (i == null) return;
         if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) {
-            importTorrent(i.getData());
+            if ("magnet".equalsIgnoreCase(i.getData().getScheme())) {
+                importFromLink(i.getData().toString());
+            } else {
+                importTorrent(i.getData());
+            }
         } else if (Intent.ACTION_SEND.equals(i.getAction())) {
             String shared = i.getStringExtra(Intent.EXTRA_TEXT);
-            String url = SocialDownloader.extractUrl(shared);
-            if (url != null) {
-                if (!Storage.hasAccess(this)) {
-                    Toast.makeText(this, "Autorisez d'abord l'accès aux fichiers", Toast.LENGTH_LONG).show();
-                    Storage.request(this);
-                    return;
-                }
-                SocialDownloader.start(this, url);
-                Toast.makeText(this, "Téléchargement " + SocialDownloader.platformLabel(url) + " lancé", Toast.LENGTH_SHORT).show();
-                selectTab(3);
-            }
+            String url = SocialDownloader.extractAnyUrl(shared);
+            if (url != null) downloadSocial(url);
         }
+    }
+
+    /**
+     * Point d'entree unique pour les liens YouTube / Facebook / TikTok.
+     * YouTube : astuce « ss » (ssyoutube.com -> savefrom.net) dans le navigateur integre.
+     * Facebook / TikTok : yt-dlp, en 360p pour Facebook.
+     */
+    void downloadSocial(String url) {
+        if (!Storage.hasAccess(this)) {
+            Toast.makeText(this, "Autorisez d'abord l'accès aux fichiers", Toast.LENGTH_LONG).show();
+            Storage.request(this);
+            return;
+        }
+        if (SocialDownloader.isMagnet(url) || SocialDownloader.isTorrentFileUrl(url)) {
+            importFromLink(url);
+            return;
+        }
+        if (SocialDownloader.isYoutube(url)) {
+            Toast.makeText(this, "YouTube : choisissez 360p sur la page puis appuyez sur Télécharger", Toast.LENGTH_LONG).show();
+            openInBrowser(SocialDownloader.toSavefromUrl(url));
+            return;
+        }
+        SocialDownloader.start(this, url);
+        Toast.makeText(this, "Téléchargement " + SocialDownloader.platformLabel(url) + " lancé", Toast.LENGTH_SHORT).show();
+        selectTab(3);
     }
 
     @Override
@@ -137,6 +157,34 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         picker.launch(new String[]{"application/x-bittorrent", "application/octet-stream", "*/*"});
+    }
+
+    /** Lien magnet ou lien direct .torrent : resolu puis telecharge par le moteur torrent. */
+    void importFromLink(final String link) {
+        if (!Storage.hasAccess(this)) {
+            Toast.makeText(this, "Autorisez d'abord l'accès aux fichiers", Toast.LENGTH_LONG).show();
+            Storage.request(this);
+            return;
+        }
+        final boolean magnet = SocialDownloader.isMagnet(link);
+        Toast.makeText(this, magnet ? "Lien magnet : recherche des pairs (jusqu'à 90 s)..." : "Téléchargement du torrent...",
+                Toast.LENGTH_LONG).show();
+        selectTab(3);
+        new Thread(() -> {
+            try {
+                String cookies = null;
+                try {
+                    if (!magnet) cookies = android.webkit.CookieManager.getInstance().getCookie(link);
+                } catch (Throwable ignored) {
+                }
+                TorrentManager.Job j = TorrentManager.get(this).importFromUrl(link, null, cookies);
+                String where = TorrentManager.KIND_SERIE.equals(j.kind) ? "Series" : "Films";
+                runOnUiThread(() -> Toast.makeText(this, "Torrent lancé dans " + Storage.FOLDER + "/" + where,
+                        Toast.LENGTH_LONG).show());
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, "Erreur torrent : " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
     }
 
     private void importTorrent(Uri uri) {

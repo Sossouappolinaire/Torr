@@ -70,6 +70,11 @@ public class MoviesSeriesFragment extends Fragment {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String u = request.getUrl().toString();
+                if (SocialDownloader.isMagnet(u)) {
+                    lastTorrentUrl = u;
+                    downloadAndImportTorrent(u, null);
+                    return true;
+                }
                 if (isTorrentUrl(u, null, null)) {
                     lastTorrentUrl = u;
                     downloadAndImportTorrent(u, view.getSettings().getUserAgentString());
@@ -81,6 +86,14 @@ public class MoviesSeriesFragment extends Fragment {
             @Override
             public void onPageFinished(WebView view, String url) {
                 scanForTorrentLink();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    Toast.makeText(requireContext(), "Ce site ne répond pas : choisissez-en un autre", Toast.LENGTH_LONG).show();
+                    chooseSite();
+                }
             }
         });
 
@@ -100,6 +113,10 @@ public class MoviesSeriesFragment extends Fragment {
         });
 
         v.findViewById(R.id.btnSearchTorrent).setOnClickListener(x -> launchSearch());
+        v.findViewById(R.id.btnSearchTorrent).setOnLongClickListener(x -> {
+            chooseSite();
+            return true;
+        });
         v.findViewById(R.id.btnImportTorrent).setOnClickListener(x -> ((MainActivity) requireActivity()).pickTorrent());
         v.findViewById(R.id.btnDownloadAndImport).setOnClickListener(x -> triggerDownloadAndImport());
 
@@ -131,11 +148,57 @@ public class MoviesSeriesFragment extends Fragment {
         return false;
     }
 
+    private String currentSite() {
+        Context c = getContext();
+        if (c == null) return SearchTarget.URLS[SearchTarget.DEFAULT_SITE];
+        return c.getSharedPreferences("torrent_site", Context.MODE_PRIVATE)
+                .getString("url", SearchTarget.URLS[SearchTarget.DEFAULT_SITE]);
+    }
+
+    private void saveSite(String url) {
+        Context c = getContext();
+        if (c != null) c.getSharedPreferences("torrent_site", Context.MODE_PRIVATE).edit().putString("url", url).apply();
+    }
+
+    /** Liste des sites + adresse personnalisee (les adresses changent souvent). */
+    private void chooseSite() {
+        final Context c = getContext();
+        if (c == null) return;
+        final String[] items = new String[SearchTarget.NAMES.length + 1];
+        System.arraycopy(SearchTarget.NAMES, 0, items, 0, SearchTarget.NAMES.length);
+        items[items.length - 1] = "Autre adresse...";
+        new androidx.appcompat.app.AlertDialog.Builder(c)
+                .setTitle("Site de torrents")
+                .setItems(items, (d, which) -> {
+                    if (which < SearchTarget.URLS.length) {
+                        saveSite(SearchTarget.URLS[which]);
+                        Toast.makeText(c, "Site : " + SearchTarget.NAMES[which], Toast.LENGTH_SHORT).show();
+                        if (webView != null) webView.loadUrl(SearchTarget.URLS[which]);
+                    } else {
+                        final EditText in = new EditText(c);
+                        in.setHint("ex : monsite.org");
+                        new androidx.appcompat.app.AlertDialog.Builder(c)
+                                .setTitle("Adresse du site")
+                                .setView(in)
+                                .setPositiveButton("Ouvrir", (d2, w2) -> {
+                                    String a = in.getText() == null ? "" : in.getText().toString().trim();
+                                    if (a.isEmpty()) return;
+                                    String u = SearchTarget.normalize(a);
+                                    saveSite(u);
+                                    if (webView != null) webView.loadUrl(u);
+                                })
+                                .setNegativeButton("Annuler", null)
+                                .show();
+                    }
+                })
+                .show();
+    }
+
     private void launchSearch() {
         String title = searchInput.getText() == null ? "" : searchInput.getText().toString().trim();
         final String url;
         try {
-            url = SearchTarget.urlFor(title);
+            url = SearchTarget.urlFor(title, currentSite());
         } catch (IllegalArgumentException e) {
             searchInput.setError(e.getMessage());
             searchInput.requestFocus();
@@ -158,7 +221,7 @@ public class MoviesSeriesFragment extends Fragment {
                 + "for(var i=0;i<links.length;i++){"
                 + "var h=links[i].href||'';"
                 + "var l=h.toLowerCase();"
-                + "if(l.indexOf('.torrent')>=0||l.indexOf('/get_torrent/')>=0){"
+                + "if(l.indexOf('.torrent')>=0||l.indexOf('/get_torrent/')>=0||l.indexOf('magnet:')==0){"
                 + "TorrentSniffer.onTorrentFound(h,true);return;}"
                 + "}"
                 + "TorrentSniffer.onNoneFound();"
@@ -173,7 +236,7 @@ public class MoviesSeriesFragment extends Fragment {
                 + "for(var i=0;i<links.length;i++){"
                 + "var h=links[i].href||'';"
                 + "var l=h.toLowerCase();"
-                + "if(l.indexOf('.torrent')>=0||l.indexOf('/get_torrent/')>=0){"
+                + "if(l.indexOf('.torrent')>=0||l.indexOf('/get_torrent/')>=0||l.indexOf('magnet:')==0){"
                 + "TorrentSniffer.onTorrentFound(h,false);return;}"
                 + "}"
                 + "})()";
@@ -195,6 +258,10 @@ public class MoviesSeriesFragment extends Fragment {
     private void downloadAndImportTorrent(final String url, final String userAgent) {
         final Activity a = getActivity();
         if (a == null) return;
+        if (SocialDownloader.isMagnet(url) && a instanceof MainActivity) {
+            ((MainActivity) a).importFromLink(url);
+            return;
+        }
         if (!Storage.hasAccess(a)) {
             Toast.makeText(a, "Autorisez d'abord l'accès aux fichiers", Toast.LENGTH_LONG).show();
             Storage.request(a);
@@ -214,6 +281,7 @@ public class MoviesSeriesFragment extends Fragment {
                 conn.setReadTimeout(30000);
                 if (userAgent != null && !userAgent.isEmpty()) conn.setRequestProperty("User-Agent", userAgent);
                 if (cookies != null && !cookies.isEmpty()) conn.setRequestProperty("Cookie", cookies);
+                conn.setRequestProperty("Referer", new URL(url).getProtocol() + "://" + new URL(url).getHost() + "/");
                 try (InputStream is = conn.getInputStream();
                      OutputStream os = new FileOutputStream(f)) {
                     byte[] buf = new byte[8192];

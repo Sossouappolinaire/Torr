@@ -63,22 +63,15 @@ public class HomeFragment extends Fragment {
 
     private void downloadSocialLink(EditText input) {
         String raw = input.getText() == null ? "" : input.getText().toString().trim();
-        String url = SocialDownloader.extractUrl(raw);
+        String url = SocialDownloader.extractAnyUrl(raw);
         if (url == null) {
-            input.setError("Collez un lien YouTube, Facebook ou TikTok valide");
+            input.setError("Collez un lien de vidéo (n'importe quel site), un lien magnet ou un lien .torrent");
             input.requestFocus();
             return;
         }
         input.setError(null);
-        if (!Storage.hasAccess(requireContext())) {
-            Toast.makeText(requireContext(), "Autorisez d'abord l'accès aux fichiers", Toast.LENGTH_LONG).show();
-            Storage.request(requireActivity());
-            return;
-        }
-        SocialDownloader.start(requireContext(), url);
         input.setText("");
-        Toast.makeText(requireContext(), "Téléchargement " + SocialDownloader.platformLabel(url) + " lancé", Toast.LENGTH_SHORT).show();
-        ((MainActivity) requireActivity()).selectTab(3);
+        ((MainActivity) requireActivity()).downloadSocial(url);
     }
 
     private void update() {

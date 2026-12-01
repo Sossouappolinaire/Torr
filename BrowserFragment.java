@@ -69,6 +69,10 @@ public class BrowserFragment extends Fragment {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String u = request.getUrl().toString();
+                if (SocialDownloader.isMagnet(u)) {
+                    if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).importFromLink(u);
+                    return true;
+                }
                 if (isTorrentDownload(u, null, null)) {
                     downloadAndStartTorrent(u, view.getSettings().getUserAgentString());
                     return true;
@@ -111,18 +115,13 @@ public class BrowserFragment extends Fragment {
         downloadBtn.setOnClickListener(v1 -> {
             String currentUrl = webView != null ? webView.getUrl() : null;
             if (SocialDownloader.isSupportedUrl(currentUrl)) {
-                Context c = getContext();
-                if (c == null) return;
-                if (!Storage.hasAccess(c)) {
-                    Toast.makeText(c, "Autorisez d'abord l'accès aux fichiers", Toast.LENGTH_LONG).show();
-                    if (getActivity() != null) Storage.request(getActivity());
-                    return;
-                }
-                SocialDownloader.start(c, currentUrl);
-                Toast.makeText(c, "Téléchargement " + SocialDownloader.platformLabel(currentUrl) + " lancé", Toast.LENGTH_SHORT).show();
-                if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).selectTab(3);
+                if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).downloadSocial(currentUrl);
             } else if (lastDetected != null) {
                 startDownload(lastDetected);
+            } else if (currentUrl != null && (currentUrl.startsWith("http://") || currentUrl.startsWith("https://"))
+                    && !currentUrl.contains("google.com/")) {
+                // n'importe quelle autre page : yt-dlp (plus de 1000 sites), en 360p
+                if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).downloadSocial(currentUrl);
             } else {
                 Toast.makeText(getContext(), "Aucune video detectee pour le moment", Toast.LENGTH_SHORT).show();
             }
@@ -135,8 +134,8 @@ public class BrowserFragment extends Fragment {
         webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
             if (isTorrentDownload(url, contentDisposition, mimetype)) {
                 downloadAndStartTorrent(url, userAgent);
-            } else if (isVideoUrl(url)) {
-                startDownload(url);
+            } else if (isVideoUrl(url) || isVideoFile(mimetype, contentDisposition)) {
+                startDownload(url, userAgent, contentDisposition);
             }
         });
 
@@ -275,7 +274,23 @@ public class BrowserFragment extends Fragment {
         return s.length() <= max ? s : s.substring(0, max) + "...";
     }
 
+    /** Fichier video renvoye par une page de telechargement (savefrom...) sans extension dans l'URL. */
+    private static boolean isVideoFile(String mimetype, String contentDisposition) {
+        if (mimetype != null && mimetype.toLowerCase(Locale.ROOT).startsWith("video/")) return true;
+        if (contentDisposition != null) {
+            String d = contentDisposition.toLowerCase(Locale.ROOT);
+            for (String e : new String[]{".mp4", ".webm", ".mkv", ".mov", ".3gp"}) {
+                if (d.contains(e)) return true;
+            }
+        }
+        return false;
+    }
+
     private void startDownload(String url) {
+        startDownload(url, null, null);
+    }
+
+    private void startDownload(String url, String userAgent, String contentDisposition) {
         Context c = getContext();
         if (c == null) return;
         if (isHls(url)) {
@@ -285,7 +300,14 @@ public class BrowserFragment extends Fragment {
         }
         DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
         String name = "video_" + System.currentTimeMillis() + ext(url);
+        if (contentDisposition != null && contentDisposition.toLowerCase(Locale.ROOT).contains("filename")) {
+            String g = android.webkit.URLUtil.guessFileName(url, contentDisposition, "video/mp4");
+            if (g != null && !g.isEmpty()) name = System.currentTimeMillis() + "_" + g.replaceAll("[\\\\/:*?\"<>|]", "_");
+        }
         DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+        if (userAgent != null && !userAgent.isEmpty()) req.addRequestHeader("User-Agent", userAgent);
+        String ck = CookieManager.getInstance().getCookie(url);
+        if (ck != null && !ck.isEmpty()) req.addRequestHeader("Cookie", ck);
         req.setTitle(name);
         req.setDescription("Telechargement VideoGrabber");
         req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);

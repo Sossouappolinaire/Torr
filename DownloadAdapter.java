@@ -33,6 +33,7 @@ public class DownloadAdapter extends RecyclerView.Adapter<DownloadAdapter.VH> {
         String localUri = "";
         int kind;      // 0 = video directe, 1 = film, 2 = serie
         String error;
+        String info;   // torrents : pairs / vitesse
         boolean done;
         List<TorrentManager.Ep> eps;
     }
@@ -68,12 +69,13 @@ public class DownloadAdapter extends RecyclerView.Adapter<DownloadAdapter.VH> {
         boolean bar = false, indeterminate = false;
         switch (it.status) {
             case DownloadManager.STATUS_PENDING:
-                st = "En attente";
+                st = it.info != null ? it.info : "En attente";
                 bar = true;
                 indeterminate = true;
                 break;
             case DownloadManager.STATUS_RUNNING:
                 st = it.progress >= 0 ? "Téléchargement " + it.progress + " %" : "Téléchargement...";
+                if (it.info != null) st += " · " + it.info;
                 bar = true;
                 indeterminate = it.progress < 0;
                 break;
