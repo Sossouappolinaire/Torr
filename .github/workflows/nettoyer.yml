@@ -1,0 +1,22 @@
+name: Nettoyer les anciens fichiers
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  nettoyer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Supprimer les anciens fichiers
+        run: |
+          if grep -qE "BrowserFragment|TorrentManager" MainActivity.java; then
+            echo "::error::MainActivity.java est ancien : envoyez d'abord les fichiers de Torr-simplifie.zip"
+            exit 1
+          fi
+          git rm -q --ignore-unmatch TorrentManager.java TorrentService.java MoviesSeriesFragment.java \
+            SearchTarget.java SearchTargetTest.java BrowserFragment.java HlsDownloader.java Cookies.java \
+            layout_fragment_movies_series.xml layout_fragment_browser.xml \
+            drawable_ic_globe.xml drawable_ic_movie.xml drawable_ic_tv.xml drawable_ic_add.xml
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git commit -m "Supprimer les anciens fichiers" && git push
