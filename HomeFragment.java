@@ -15,7 +15,7 @@ import androidx.fragment.app.Fragment;
 
 public class HomeFragment extends Fragment {
 
-    private TextView tvActive, tvProgressSub, tvFilms, tvSeries;
+    private TextView tvActive, tvProgressSub;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable ticker = new Runnable() {
         @Override
@@ -32,11 +32,8 @@ public class HomeFragment extends Fragment {
         View v = inflater.inflate(R.layout.fragment_home, container, false);
         tvActive = v.findViewById(R.id.tvActive);
         tvProgressSub = v.findViewById(R.id.tvProgressSub);
-        tvFilms = v.findViewById(R.id.tvFilms);
-        tvSeries = v.findViewById(R.id.tvSeries);
 
-        v.findViewById(R.id.btnOpenMoviesSeries).setOnClickListener(x -> ((MainActivity) requireActivity()).selectTab(1));
-        v.findViewById(R.id.cardProgress).setOnClickListener(x -> ((MainActivity) requireActivity()).selectTab(3));
+        v.findViewById(R.id.cardProgress).setOnClickListener(x -> ((MainActivity) requireActivity()).selectTab(1));
 
         EditText socialInput = v.findViewById(R.id.socialUrlInput);
         v.findViewById(R.id.btnDownloadLink).setOnClickListener(x -> downloadSocialLink(socialInput));
@@ -65,7 +62,7 @@ public class HomeFragment extends Fragment {
         String raw = input.getText() == null ? "" : input.getText().toString().trim();
         String url = SocialDownloader.extractAnyUrl(raw);
         if (url == null) {
-            input.setError("Collez un lien de vidéo (n'importe quel site), un lien magnet ou un lien .torrent");
+            input.setError("Collez un lien de vidéo (n'importe quel site)");
             input.requestFocus();
             return;
         }
@@ -76,16 +73,8 @@ public class HomeFragment extends Fragment {
 
     private void update() {
         if (getContext() == null) return;
-        int active = TorrentManager.get(getContext()).activeCount()
-                + HlsDownloader.activeCount()
-                + SocialDownloader.activeCount();
+        int active = SocialDownloader.activeCount();
         tvActive.setText(String.valueOf(active));
         tvProgressSub.setText(active == 0 ? "Aucun en cours" : active + " en cours");
-        tvFilms.setText(plural(Storage.count("Films")));
-        tvSeries.setText(plural(Storage.count("Series")));
-    }
-
-    private static String plural(int n) {
-        return n + (n > 1 ? " éléments" : " élément");
     }
 }

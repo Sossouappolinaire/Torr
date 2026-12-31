@@ -51,7 +51,6 @@ public class DownloadsFragment extends Fragment {
             filter = id == R.id.btnRunning ? 1 : id == R.id.btnDone ? 2 : 0;
             refresh();
         });
-        v.findViewById(R.id.fabImport).setOnClickListener(x -> ((MainActivity) requireActivity()).pickTorrent());
         return v;
     }
 
@@ -114,34 +113,6 @@ public class DownloadsFragment extends Fragment {
                 it.localUri = j.path.isEmpty() ? "" : "file://" + j.path;
                 if (keep(it.status)) items.add(it);
             }
-        }
-
-        synchronized (HlsDownloader.JOBS) {
-            for (HlsDownloader.Job j : HlsDownloader.JOBS) {
-                DownloadAdapter.Item it = new DownloadAdapter.Item();
-                it.id = j.id;
-                it.title = j.title;
-                it.status = j.status;
-                it.progress = j.progress;
-                it.error = j.error;
-                it.localUri = j.path.isEmpty() ? "" : "file://" + j.path;
-                if (keep(it.status)) items.add(it);
-            }
-        }
-
-        for (TorrentManager.Job j : TorrentManager.get(c).snapshot()) {
-            DownloadAdapter.Item it = new DownloadAdapter.Item();
-            it.id = j.id;
-            it.title = j.display;
-            it.status = j.status;
-            it.progress = j.progress;
-            it.error = j.error;
-            it.info = j.info;
-            it.done = j.done;
-            it.eps = j.episodes;
-            it.kind = TorrentManager.KIND_SERIE.equals(j.kind) ? 2 : 1;
-            it.localUri = j.done ? "file://" + j.path : "";
-            if (keep(it.status)) items.add(it);
         }
 
         Collections.reverse(items);

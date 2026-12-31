@@ -46,17 +46,17 @@ public class SocialDownloaderTest {
         assertFalse(SocialDownloader.isSupportedUrl("https://fr.savefrom.net/351Dr/#url=x"));
     }
 
-    @Test public void anyVideoMagnetAndTorrentLinksAreAccepted() {
+    @Test public void anyVideoLinkIsAccepted() {
         assertEquals("https://www.dailymotion.com/video/x8abc", SocialDownloader.extractAnyUrl("Regarde https://www.dailymotion.com/video/x8abc"));
-        assertEquals("magnet:?xt=urn:btih:ABC&dn=Film", SocialDownloader.extractAnyUrl("lien : magnet:?xt=urn:btih:ABC&dn=Film merci"));
-        assertTrue(SocialDownloader.isMagnet("magnet:?xt=urn:btih:ABC"));
-        assertTrue(SocialDownloader.isTorrentFileUrl("https://site.org/get_torrent/123"));
-        assertTrue(SocialDownloader.isTorrentFileUrl("https://site.org/a/film.torrent?x=1"));
-        assertFalse(SocialDownloader.isTorrentFileUrl("https://site.org/film.mp4"));
         assertEquals("dailymotion.com", SocialDownloader.platformLabel("https://www.dailymotion.com/video/x8abc"));
     }
 
     @Test public void formatIs360() {
         assertTrue(SocialDownloader.FORMAT_360.startsWith("best[height<=?360]"));
+    }
+
+    @Test public void noFormatsGivesAHelpfulMessage() {
+        String log = "ERROR: [XVideos] abc: No video formats found!; please report this issue";
+        assertTrue(SocialDownloader.shortError(log).contains("Aucune vidéo"));
     }
 }

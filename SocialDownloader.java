@@ -60,30 +60,10 @@ final class SocialDownloader {
     /** Qualite par defaut : 360p (fichier unique video+audio). `<=?` garde aussi les liens sans hauteur connue. */
     static final String FORMAT_360 = "best[height<=?360][ext=mp4]/best[height<=?360]/worst[ext=mp4]/worst";
 
-    static boolean isMagnet(String s) {
-        return s != null && s.trim().toLowerCase(Locale.ROOT).startsWith("magnet:");
-    }
-
-    /** Lien direct vers un fichier .torrent. */
-    static boolean isTorrentFileUrl(String url) {
-        if (url == null) return false;
-        String l = url.trim().toLowerCase(Locale.ROOT);
-        int q = l.indexOf('?');
-        String path = q >= 0 ? l.substring(0, q) : l;
-        return path.endsWith(".torrent") || l.contains("/get_torrent/");
-    }
-
-    /** Premier lien utilisable dans un texte : magnet, .torrent ou n'importe quelle page / video http(s). */
+    /** Premier lien http(s) d'un texte : n'importe quelle page ou video. */
     static String extractAnyUrl(String text) {
         if (text == null) return null;
-        String t = text.trim();
-        int mg = t.toLowerCase(Locale.ROOT).indexOf("magnet:?");
-        if (mg >= 0) {
-            int end = mg;
-            while (end < t.length() && !Character.isWhitespace(t.charAt(end))) end++;
-            return t.substring(mg, end);
-        }
-        Matcher m = URL_PATTERN.matcher(t);
+        Matcher m = URL_PATTERN.matcher(text.trim());
         return m.find() ? m.group(1) : null;
     }
 
@@ -140,6 +120,9 @@ final class SocialDownloader {
 
     private static volatile boolean updated;
 
+    /** Raison du dernier echec de mise a jour (null si elle a reussi). */
+    private static volatile String updateError;
+
     /** Met yt-dlp a jour (version nightly) : indispensable, YouTube/Facebook changent sans arret. */
     private static synchronized void updateYtDlp(Context app) {
         if (updated) return;
@@ -159,8 +142,11 @@ final class SocialDownloader {
             YoutubeDL.class.getMethod("updateYoutubeDL", Context.class, ch)
                     .invoke(YoutubeDL.getInstance(), app, nightly);
             updated = true;
-        } catch (Throwable ignored) {
-            // pas de reseau / deja a jour : on tente quand meme le telechargement
+            updateError = null;
+        } catch (Throwable e) {
+            // on tente quand meme le telechargement, mais on garde la raison de l'echec
+            Throwable c = e.getCause() != null ? e.getCause() : e;
+            updateError = c.getClass().getSimpleName() + (c.getMessage() == null ? "" : " : " + c.getMessage());
         }
     }
 
@@ -168,7 +154,10 @@ final class SocialDownloader {
     static String shortError(String msg) {
         if (msg == null) return "Erreur inconnue";
         if (msg.contains("Unsupported URL")) {
-            return "Page non reconnue : ouvrez-la dans l'onglet Navigateur, lancez la vidéo, puis appuyez sur Télécharger.";
+            return "Page non reconnue : ce site n'est pas pris en charge.";
+        }
+        if (msg.contains("No video formats found")) {
+            return "Aucune vidéo téléchargeable n'a été trouvée sur cette page.";
         }
         String last = null;
         for (String line : msg.split("\n")) {
@@ -204,28 +193,21 @@ final class SocialDownloader {
                 updateYtDlp(app);
 
                 String prefix = "vid_" + System.currentTimeMillis();
-                YoutubeDLRequest req = new YoutubeDLRequest(url);
-                // Toutes les videos : 360p en priorite (fichier unique video+audio, leger)
-                req.addOption("-f", FORMAT_360);
-                req.addOption("--merge-output-format", "mp4");
-                req.addOption("--no-playlist");
-                req.addOption("--retries", "3");
-                req.addOption("--socket-timeout", "30");
-                req.addOption("--user-agent",
-                        "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) "
-                                + "Chrome/124.0.0.0 Mobile Safari/537.36");
-                File cookies = Cookies.export(app.getFilesDir());
-                if (cookies != null) req.addOption("--cookies", cookies.getAbsolutePath());
-                req.addOption("-o", dir.getAbsolutePath() + "/" + prefix + "_%(title).60s.%(ext)s");
+                String output = dir.getAbsolutePath() + "/" + prefix + "_%(title).60s.%(ext)s";
 
                 job.title = platformLabel(url);
                 job.status = DownloadManager.STATUS_RUNNING;
                 job.progress = 0;
 
-                YoutubeDL.getInstance().execute(req, null, (progress, etaInSeconds, line) -> {
-                    if (progress >= 0) job.progress = Math.min(100, progress.intValue());
-                    return kotlin.Unit.INSTANCE;
-                });
+                // YouTube / Facebook / TikTok : navigateur mobile d'abord. Autres sites : reglage
+                // par defaut de yt-dlp d'abord. En cas d'echec, on essaie l'autre.
+                boolean mobileFirst = isSupportedUrl(url);
+                try {
+                    run(job, request(url, output, mobileFirst));
+                } catch (Exception first) {
+                    job.progress = 0;
+                    run(job, request(url, output, !mobileFirst));
+                }
 
                 File downloaded = findDownloadedFile(dir, prefix);
                 if (downloaded != null) {
@@ -236,9 +218,34 @@ final class SocialDownloader {
                 job.status = DownloadManager.STATUS_SUCCESSFUL;
             } catch (Throwable e) {
                 job.error = e.getMessage() == null ? e.getClass().getSimpleName() : shortError(e.getMessage());
+                if (updateError != null) job.error += " (Mise à jour du moteur échouée : " + updateError + ")";
                 job.status = DownloadManager.STATUS_FAILED;
             }
         }).start();
+    }
+
+    private static YoutubeDLRequest request(String url, String output, boolean mobile) {
+        YoutubeDLRequest req = new YoutubeDLRequest(url);
+        // Toutes les videos : 360p en priorite (fichier unique video+audio, leger)
+        req.addOption("-f", FORMAT_360);
+        req.addOption("--merge-output-format", "mp4");
+        req.addOption("--no-playlist");
+        req.addOption("--retries", "3");
+        req.addOption("--socket-timeout", "30");
+        if (mobile) {
+            req.addOption("--user-agent",
+                    "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) "
+                            + "Chrome/124.0.0.0 Mobile Safari/537.36");
+        }
+        req.addOption("-o", output);
+        return req;
+    }
+
+    private static void run(Job job, YoutubeDLRequest req) throws Exception {
+        YoutubeDL.getInstance().execute(req, null, (progress, etaInSeconds, line) -> {
+            if (progress >= 0) job.progress = Math.min(100, progress.intValue());
+            return kotlin.Unit.INSTANCE;
+        });
     }
 
     private static File findDownloadedFile(File dir, String prefix) {

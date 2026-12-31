@@ -13,7 +13,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import java.io.File;
 
-/** Dossier unique de l'application : /uptelech a la racine du telephone (Films/, Series/ et videos directes). */
+/** Dossier unique de l'application : /uptelech a la racine du telephone (Videos/). */
 final class Storage {
 
     static final String FOLDER = "uptelech";
@@ -24,16 +24,11 @@ final class Storage {
         return new File(Environment.getExternalStorageDirectory(), FOLDER);
     }
 
-    /** sub = null pour la racine, sinon "Films" ou "Series". Cree le dossier si besoin. */
+    /** sub = null pour la racine, sinon un sous-dossier. Cree le dossier si besoin. */
     static File dir(String sub) {
         File d = sub == null ? root() : new File(root(), sub);
         if (!d.exists()) d.mkdirs();
         return d;
-    }
-
-    static int count(String sub) {
-        String[] l = (sub == null ? root() : new File(root(), sub)).list();
-        return l == null ? 0 : l.length;
     }
 
     static boolean hasAccess(Context c) {
